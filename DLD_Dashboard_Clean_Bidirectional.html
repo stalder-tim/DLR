@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Realty Facility Intelligence Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg:#0b1020;--panel:#121a31;--panel2:#17213d;--ink:#eaf0ff;--muted:#9fb0d0;--line:#263451;--accent:#7c3aed;--accent2:#06b6d4;--good:#22c55e;--warn:#f59e0b;--bad:#ef4444;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Inter,Segoe UI,Arial,sans-serif; background:linear-gradient(135deg,#07101f,#121735 45%,#090c18); color:var(--ink); }
+    header { padding:24px 32px 16px; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:10; backdrop-filter:blur(14px); background:rgba(11,16,32,.90); }
+    h1 { margin:0; font-size:28px; letter-spacing:.2px; }
+    .subtitle { color:var(--muted); margin-top:8px; }
+    .wrap { padding:20px 32px 40px; max-width:1700px; margin:auto; }
+    .top-loader { display:grid; grid-template-columns: minmax(260px,1.2fr) 2fr auto; gap:12px; align-items:center; margin-bottom:16px; padding:12px; background:rgba(18,26,49,.78); border:1px solid var(--line); border-radius:16px; }
+    .top-loader h2 { font-size:14px; margin:0 0 4px; }
+    .top-loader p { margin:0; font-size:12px; color:var(--muted); }
+    .filters { display:grid; grid-template-columns:repeat(5,minmax(160px,1fr)); gap:12px; margin-bottom:18px; }
+    select,input,button { background:var(--panel2); color:var(--ink); border:1px solid var(--line); border-radius:12px; padding:11px 12px; outline:none; width:100%; }
+    button { cursor:pointer; background:linear-gradient(135deg,var(--accent),#2563eb); border:0; font-weight:700; }
+    button.secondary { background:#22345f; border:1px solid var(--line); }
+    .cards { display:grid; grid-template-columns:repeat(7,1fr); gap:14px; margin:18px 0; }
+    .card,.panel { background:rgba(18,26,49,.88); border:1px solid var(--line); border-radius:18px; box-shadow:0 16px 40px rgba(0,0,0,.22); }
+    .card { padding:16px; min-height:92px; }
+    .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.08em; }
+    .metric { font-size:28px; font-weight:800; margin-top:8px; line-height:1.05; }
+    .grid { display:grid; grid-template-columns:1.15fr .85fr; gap:16px; }
+    .panel { padding:18px; min-height:280px; }
+    .panel h2 { margin:0 0 12px; font-size:18px; }
+    .schema { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin:16px 0; }
+    .schema-node { padding:14px; border-radius:16px; background:linear-gradient(180deg,#1b2850,#10182f); border:1px solid var(--line); position:relative; }
+    .schema-node b { display:block; margin-bottom:6px; }
+    .schema-node span { color:var(--muted); font-size:13px; }
+    .schema-node:not(:last-child)::after { content:'→'; position:absolute; right:-17px; top:38%; color:var(--accent2); font-size:24px; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th,td { padding:10px; border-bottom:1px solid var(--line); vertical-align:top; }
+    th { color:var(--muted); text-align:left; position:sticky; top:0; background:#111a31; z-index:2; }
+    thead th { box-shadow:0 1px 0 var(--line), 0 10px 16px rgba(0,0,0,.18); }
+    tr:hover { background:rgba(124,58,237,.08); }
+    .table-wrap { max-height:540px; overflow:auto; }
+    .pill { display:inline-block; padding:4px 8px; border-radius:999px; background:#22345f; margin:2px; color:#dbeafe; font-size:12px; }
+    .two { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
+    .attr-list { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; max-height:320px; overflow:auto; }
+    .attr { padding:10px; border-radius:12px; background:#0e162b; border:1px solid var(--line); }
+    .attr small { color:var(--muted); display:block; margin-bottom:5px; }
+    .muted { color:var(--muted); }
+    a { color:#93c5fd; }
+    canvas { max-height:360px; }
+    .empty { padding:26px; text-align:center; color:var(--muted); border:1px dashed var(--line); border-radius:16px; background:rgba(14,22,43,.75); }
+    @media (max-width:1300px) { .cards { grid-template-columns:repeat(3,1fr); } }
+    @media (max-width:1100px) { .filters,.cards,.schema,.grid,.two,.top-loader { grid-template-columns:1fr; } .schema-node::after { display:none; } }
+  </style>
+
+<script>
+function normalizeRow(row) {
+    return {
+        region:
+            row.region ||
+            row.Region ||
+            row.metro_region ||
+            row.facility_region ||
+            row.geo_region ||
+            '',
+
+        country:
+            row.country ||
+            row.Country ||
+            row.metro_country ||
+            row.facility_country ||
+            row.geo_country ||
+            '',
+
+        metro:
+            row.metro ||
+            row.Metro ||
+            row.metro_metro ||
+            row.facility_metro ||
+            row.city ||
+            '',
+
+        facility:
+            row.facility ||
+            row.name ||
+            row.site ||
+            row.campus ||
+            ''
+    };
+}
+</script>
+
+</head>
+<body>
+<header>
+  <h1>Digital Realty Facility Intelligence Dashboard</h1>
+  <div class="subtitle">Load one or more flat JSON files, then filter Region → Country → Metro → Facility.</div>
+</header>
+<div class="wrap">
+  <section class="top-loader">
+    <div>
+      <h2>Load JSON Files</h2>
+      <p>Select Americas, EMEA, APAC, or multiple flat JSON files. No JSON is embedded in this HTML.</p>
+    </div>
+    <input type="file" id="fileLoader" accept=".json,application/json" multiple />
+    <button id="clearDataBtn" class="secondary">Clear Data</button>
+    <p class="muted" id="loadStatus" style="grid-column:1 / -1;">No JSON loaded yet.</p>
+  </section>
+
+  
+<div id="activeFiltersBar" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 14px;padding:8px 12px;background:#121a31;border:1px solid #263451;border-radius:10px;font-size:12px;">
+  <strong style="color:#9fb0d0;">Active Filters:</strong>
+  <span id="activeFiltersEmpty" style="color:#9fb0d0;">None</span>
+</div>
+
+<div class="filters">
+
+    <select id="regionFilter" data-filter="region"><option value="">All Regions</option></select>
+    <select id="countryFilter" data-filter="country"><option value="">All Countries</option></select>
+    <select id="metroFilter" data-filter="metro"><option value="">All Metros</option></select>
+    <input id="searchBox" placeholder="Search facility, city, certification, URL..." />
+    <button id="resetBtn">Reset Filters</button>
+  </div>
+
+  <section class="schema">
+    <div class="schema-node"><b>Region</b><span>Top-level geographic grouping.</span></div>
+    <div class="schema-node"><b>Country</b><span>Cascades from selected region.</span></div>
+    <div class="schema-node"><b>Metro</b><span>Cascades from selected country.</span></div>
+    <div class="schema-node"><b>Facility</b><span>KPIs, charts, table, and attributes sync from filters.</span></div>
+  </section>
+
+  <section class="cards">
+    <div class="card"><div class="label">Facilities</div><div class="metric" id="kFacilities">0</div></div>
+    <div class="card"><div class="label">Metros</div><div class="metric" id="kMetros">0</div></div>
+    <div class="card"><div class="label">Countries</div><div class="metric" id="kCountries">0</div></div>
+    <div class="card"><div class="label">Total Utility kW</div><div class="metric" id="kPower">0</div></div>
+    <div class="card"><div class="label">Avg PUE</div><div class="metric" id="kPue">—</div></div>
+    <div class="card"><div class="label">Total Sq Ft</div><div class="metric" id="kSqFt">0</div></div>
+    <div class="card"><div class="label">Avg Sq Ft / Facility</div><div class="metric" id="kAvgSqFt">0</div></div>
+  </section>
+
+  <section class="grid">
+    <div class="panel"><h2>Facilities by Metro</h2><canvas id="metroChart"></canvas></div>
+    <div class="panel"><h2>Cooling Redundancy</h2><canvas id="coolingChart"></canvas></div>
+  </section>
+
+  <section class="two">
+    <div class="panel"><h2>Power Capacity by Metro</h2><canvas id="powerChart"></canvas></div>
+    <div class="panel"><h2>Certification Coverage</h2><canvas id="certChart"></canvas></div>
+  </section>
+
+  <section class="two">
+    <div class="panel"><h2>Square Footage by Metro</h2><canvas id="sqftMetroChart"></canvas></div>
+    <div class="panel"><h2>Top 10 Facilities by Square Footage</h2><canvas id="sqftTopChart"></canvas></div>
+  </section>
+
+  <section class="panel" style="margin-top:16px;">
+    <h2>Facility Table</h2>
+    <div class="table-wrap">
+      <table>
+        <colgroup>
+          <col style="width:7%" />
+          <col style="width:8%" />
+          <col style="width:8%" />
+          <col style="width:27%" />
+          <col style="width:8%" />
+          <col style="width:8%" />
+          <col style="width:7%" />
+          <col style="width:22%" />
+          <col style="width:5%" />
+        </colgroup>
+        <thead><tr><th>Facility</th><th>Metro</th><th>Country</th><th>Address</th><th>Power</th><th>Sq Ft</th><th>Cooling</th><th>Certifications</th><th>URL</th></tr></thead>
+        <tbody id="facilityRows"><tr><td colspan="9"><div class="empty">Load one or more JSON files to begin.</div></td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="two">
+    <div class="panel">
+      <h2>Selected Facility Attributes</h2>
+      <select id="facilitySelect" style="width:100%; margin-bottom:12px;"></select>
+      <div class="attr-list" id="attributeList"><div class="empty">No facility selected.</div></div>
+    </div>
+    <div class="panel">
+      <h2>Active Chart Filter</h2>
+      <p class="muted">Click a chart bar or slice to filter the dashboard. Click Reset Filters to clear all filters.</p>
+      <div id="activeChartFilter" class="pill">None</div>
+    </div>
+  </section>
+</div>
+
+<script>
+let rawData = [];
+let chartFilter = null;
+let charts = {};
+
+const $ = id => document.getElementById(id);
+
+const arr = v => Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]);
+
+const stripHtml = v =>
+  String(v ?? '')
+    .replace(/<[^>]*>/g,'')
+    .replace(/&nbsp;/g,' ')
+    .replace(/&amp;/g,'&')
+    .trim();
+
+const escapeHtml = v =>
+  String(v ?? '').replace(/[&<>"]/g, c => ({
+    '&':'&amp;',
+    '<':'&lt;',
+    '>':'&gt;',
+    '"':'&quot;'
+  }[c]));
+
+const escapeAttr = escapeHtml;
+
+const num = v => {
+  if (v === null || v === undefined || v === '') return 0;
+
+  const s = String(v)
+    .toLowerCase()
+    .replace(/,/g,'')
+    .trim();
+
+  const m = s.match(/-?[0-9]+(\.[0-9]+)?/);
+
+  if (!m) return 0;
+
+  let n = Number(m[0]);
+
+  if (s.includes('m') && !s.includes('m²') && !s.includes('m2')) {
+    n *= 1000000;
+  } else if (s.includes('k')) {
+    n *= 1000;
+  }
+
+  return Number.isFinite(n) ? n : 0;
+};
+
+function regionVal(d) {
+  return d.facility_region ||
+         d.metro_region ||
+         d.region ||
+         d.Region ||
+         d.geo_region ||
+         '';
+}
+
+function countryVal(d) {
+  return d.facility_country ||
+         d.metro_country ||
+         d.country ||
+         d.Country ||
+         d.geo_country ||
+         '';
+}
+
+function metroVal(d) {
+  return d.facility_metro ||
+         d.metro_metro ||
+         d.metro_metro_name ||
+         d.metro_title ||
+         d.metro ||
+         d.Metro ||
+         d.city ||
+         '';
+}
+
+const facilityName = d =>
+  d.facility_site_code_location ||
+  d.facility_title ||
+  d.title ||
+  d.name ||
+  'Facility';
+
+const powerVal = d =>
+  num(d.facility_utility_power_capacity || d.metro_utility_power_capacity);
+
+const sqftVal = d =>
+  num(d.facility_total_building_size_in_ft2 ||
+      d.facility_total_building_size ||
+      d.metro_total_facility_ft2);
+
+const pueVal = d => num(d.facility_design_pue);
+
+function uniqueValues(data, getter) {
+  return [...new Set(data.map(getter).filter(Boolean))]
+    .sort((a,b) => String(a).localeCompare(String(b)));
+}
+
+function setOptions(select, values, allText, currentValue = select.value) {
+  select.innerHTML = '';
+
+  const all = document.createElement('option');
+  all.value = '';
+  all.textContent = allText;
+  select.appendChild(all);
+
+  values.forEach(v => {
+    const opt = document.createElement('option');
+    opt.value = v;
+    opt.textContent = v;
+    select.appendChild(opt);
+  });
+
+  select.value = values.includes(currentValue) ? currentValue : '';
+}
+
+function rowMatchesFilter(d, filters, ignoreField = '') {
+  if (ignoreField !== 'region' && filters.region && regionVal(d) !== filters.region) return false;
+  if (ignoreField !== 'country' && filters.country && countryVal(d) !== filters.country) return false;
+  if (ignoreField !== 'metro' && filters.metro && metroVal(d) !== filters.metro) return false;
+  return true;
+}
+
+function getCurrentFilters() {
+  return {
+    region: $('regionFilter').value || '',
+    country: $('countryFilter').value || '',
+    metro: $('metroFilter').value || ''
+  };
+}
+
+function updateCascadingFilters() {
+  const current = getCurrentFilters();
+
+  const validRegions = uniqueValues(
+    rawData.filter(d => rowMatchesFilter(d, current, 'region')),
+    regionVal
+  );
+
+  const validCountries = uniqueValues(
+    rawData.filter(d => rowMatchesFilter(d, current, 'country')),
+    countryVal
+  );
+
+  const validMetros = uniqueValues(
+    rawData.filter(d => rowMatchesFilter(d, current, 'metro')),
+    metroVal
+  );
+
+  setOptions($('regionFilter'), validRegions, 'All Regions', current.region);
+  setOptions($('countryFilter'), validCountries, 'All Countries', current.country);
+  setOptions($('metroFilter'), validMetros, 'All Metros', current.metro);
+}
+
+function baseFiltered() {
+  const filters = getCurrentFilters();
+  const search = $('searchBox').value.toLowerCase().trim();
+
+  return rawData.filter(d => {
+    if (!rowMatchesFilter(d, filters)) return false;
+
+    if (
+      chartFilter &&
+      !(
+        chartFilter.type === 'metro' &&
+        metroVal(d) === chartFilter.value
+      ) &&
+      !(
+        chartFilter.type === 'cooling' &&
+        (d.facility_cooling_plant_redundancy || 'Unknown') === chartFilter.value
+      ) &&
+      !(
+        chartFilter.type === 'cert' &&
+        arr(d.facility_certifications_compliance).includes(chartFilter.value)
+      )
+    ) {
+      return false;
+    }
+
+    if (search) {
+      const hay = [
+        facilityName(d),
+        metroVal(d),
+        countryVal(d),
+        regionVal(d),
+        stripHtml(d.facility_address_location),
+        d.facility_url,
+        d.facility_cooling_plant_redundancy,
+        ...arr(d.facility_certifications_compliance),
+        ...arr(d.facility_certifications_sustainabil)
+      ].join(' ').toLowerCase();
+
+      if (!hay.includes(search)) return false;
+    }
+
+    return true;
+  });
+}
+
+function filtered() {
+  return baseFiltered();
+}
+
+function groupSum(data, keyGetter, valueGetter) {
+  const m = new Map();
+
+  data.forEach(d => {
+    const k = keyGetter(d) || 'Unknown';
+    m.set(k, (m.get(k) || 0) + valueGetter(d));
+  });
+
+  return [...m.entries()].sort((a,b) => b[1] - a[1]);
+}
+
+function groupCount(data, keyGetter) {
+  return groupSum(data, keyGetter, () => 1);
+}
+
+function fmt(n) {
+  return Math.round(n || 0).toLocaleString();
+}
+
+function compact(n) {
+  if (!n) return '0';
+  if (Math.abs(n) >= 1000000) return (n / 1000000).toFixed(1).replace('.0','') + 'M';
+  if (Math.abs(n) >= 1000) return (n / 1000).toFixed(1).replace('.0','') + 'k';
+  return fmt(n);
+}
+
+function destroyChart(id) {
+  if (charts[id]) {
+    charts[id].destroy();
+    charts[id] = null;
+  }
+}
+
+function makeChart(id, type, labels, data, onClickType, opts = {}) {
+  destroyChart(id);
+
+  const ctx = $(id);
+
+  charts[id] = new Chart(ctx, {
+    type,
+    data: {
+      labels,
+      datasets: [{
+        label: opts.label || '',
+        data
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      indexAxis: opts.indexAxis || 'x',
+      plugins: {
+        legend: {
+          display: type === 'doughnut',
+          labels: { color: '#eaf0ff' }
+        }
+      },
+      scales: type === 'doughnut' ? {} : {
+        x: {
+          ticks: { color: '#9fb0d0' },
+          grid: { color: 'rgba(159,176,208,.12)' }
+        },
+        y: {
+          ticks: { color: '#9fb0d0' },
+          grid: { color: 'rgba(159,176,208,.12)' }
+        }
+      },
+      onClick: (evt, elements) => {
+        if (!elements.length || !onClickType) return;
+
+        const label = charts[id].data.labels[elements[0].index];
+
+        if (onClickType === 'metro') {
+          $('metroFilter').value = label;
+          chartFilter = null;
+          $('activeChartFilter').textContent = 'None';
+          updateCascadingFilters();
+          render(false);
+          return;
+        }
+
+        chartFilter = {
+          type: onClickType,
+          value: label
+        };
+
+        $('activeChartFilter').textContent = `${onClickType}: ${label}`;
+        render(false);
+      }
+    }
+  });
+}
+
+function renderFilterBreadcrumbs() {
+  const bar = $('activeFiltersBar');
+
+  if (!bar) return;
+
+  bar.querySelectorAll('.crumb').forEach(x => x.remove());
+
+  const empty = $('activeFiltersEmpty');
+  const filters = getCurrentFilters();
+
+  let count = 0;
+
+  Object.entries(filters).forEach(([key, value]) => {
+    if (!value) return;
+
+    count++;
+
+    const chip = document.createElement('div');
+    chip.className = 'crumb';
+    chip.style.cssText =
+      'display:flex;align-items:center;gap:6px;background:#2563eb;padding:4px 10px;border-radius:999px;color:white;font-size:12px;';
+
+    const text = document.createElement('span');
+    text.textContent = `${key.toUpperCase()}: ${value}`;
+
+    const close = document.createElement('span');
+    close.innerHTML = '&times;';
+    close.style.cssText = 'cursor:pointer;font-weight:bold;';
+
+    close.onclick = () => {
+      if (key === 'region') $('regionFilter').value = '';
+      if (key === 'country') $('countryFilter').value = '';
+      if (key === 'metro') $('metroFilter').value = '';
+
+      chartFilter = null;
+      $('activeChartFilter').textContent = 'None';
+
+      updateCascadingFilters();
+      render(false);
+    };
+
+    chip.appendChild(text);
+    chip.appendChild(close);
+    bar.appendChild(chip);
+  });
+
+  empty.style.display = count ? 'none' : 'inline';
+}
+
+function render(resetCascade = true) {
+  if (resetCascade) updateCascadingFilters();
+
+  const data = filtered();
+
+  $('kFacilities').textContent = fmt(data.length);
+  $('kMetros').textContent = fmt(new Set(data.map(metroVal).filter(Boolean)).size);
+  $('kCountries').textContent = fmt(new Set(data.map(countryVal).filter(Boolean)).size);
+  $('kPower').textContent = compact(data.reduce((s,d) => s + powerVal(d), 0));
+
+  const pues = data.map(pueVal).filter(n => n > 0);
+  $('kPue').textContent = pues.length
+    ? (pues.reduce((a,b) => a + b, 0) / pues.length).toFixed(2)
+    : '—';
+
+  const totalSqft = data.reduce((s,d) => s + sqftVal(d), 0);
+
+  $('kSqFt').textContent = compact(totalSqft);
+  $('kAvgSqFt').textContent = data.length ? compact(totalSqft / data.length) : '0';
+
+  const metroCounts = groupCount(data, metroVal).slice(0, 15);
+  makeChart('metroChart', 'bar', metroCounts.map(x => x[0]), metroCounts.map(x => x[1]), 'metro', { label: 'Facilities' });
+
+  const cooling = groupCount(data, d => d.facility_cooling_plant_redundancy || 'Unknown');
+  makeChart('coolingChart', 'doughnut', cooling.map(x => x[0]), cooling.map(x => x[1]), 'cooling');
+
+  const power = groupSum(data, metroVal, powerVal).slice(0, 15);
+  makeChart('powerChart', 'bar', power.map(x => x[0]), power.map(x => x[1]), 'metro', { label: 'kW' });
+
+  const certMap = new Map();
+
+  data.forEach(d =>
+    arr(d.facility_certifications_compliance)
+      .forEach(c => certMap.set(c, (certMap.get(c) || 0) + 1))
+  );
+
+  const certs = [...certMap.entries()]
+    .sort((a,b) => b[1] - a[1])
+    .slice(0, 15);
+
+  makeChart('certChart', 'bar', certs.map(x => x[0]), certs.map(x => x[1]), 'cert', {
+    label: 'Facilities',
+    indexAxis: 'y'
+  });
+
+  const sqftMetro = groupSum(data, metroVal, sqftVal).slice(0, 15);
+  makeChart('sqftMetroChart', 'bar', sqftMetro.map(x => x[0]), sqftMetro.map(x => x[1]), 'metro', { label: 'Sq Ft' });
+
+  const topSqft = [...data]
+    .map(d => [facilityName(d), sqftVal(d)])
+    .filter(x => x[1] > 0)
+    .sort((a,b) => b[1] - a[1])
+    .slice(0, 10);
+
+  makeChart('sqftTopChart', 'bar', topSqft.map(x => x[0]), topSqft.map(x => x[1]), null, {
+    label: 'Sq Ft',
+    indexAxis: 'y'
+  });
+
+  renderTable(data);
+  renderFacilitySelect(data);
+  renderFilterBreadcrumbs();
+}
+
+function renderTable(data) {
+  if (!data.length) {
+    $('facilityRows').innerHTML =
+      '<tr><td colspan="9"><div class="empty">No facilities match the current filters.</div></td></tr>';
+    return;
+  }
+
+  $('facilityRows').innerHTML = data.map(d => {
+    const cert =
+      arr(d.facility_certifications_compliance)
+        .slice(0, 5)
+        .map(c => `<span class="pill">${escapeHtml(c)}</span>`)
+        .join('') ||
+      '<span class="muted">None</span>';
+
+    const url = d.facility_url
+      ? `<a href="${escapeAttr(d.facility_url)}" target="_blank">Open</a>`
+      : '';
+
+    return `
+      <tr>
+        <td><b>${escapeHtml(facilityName(d))}</b><br><span class="muted">${escapeHtml(d.facility_title || '')}</span></td>
+        <td>${escapeHtml(metroVal(d))}</td>
+        <td>${escapeHtml(countryVal(d))}</td>
+        <td>${escapeHtml(stripHtml(d.facility_address_location))}</td>
+        <td>${fmt(powerVal(d))} kW<br><span class="muted">UPS: ${escapeHtml(d.facility_ups_redundancy || '')}</span></td>
+        <td>${fmt(sqftVal(d))}</td>
+        <td>${escapeHtml(d.facility_cooling_plant_redundancy || '')}</td>
+        <td>${cert}</td>
+        <td>${url}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function renderFacilitySelect(data) {
+  const sel = $('facilitySelect');
+  const current = sel.value;
+
+  sel.innerHTML = data
+    .map(d => `<option value="${rawData.indexOf(d)}">${escapeHtml(facilityName(d))} — ${escapeHtml(metroVal(d))}</option>`)
+    .join('');
+
+  if ([...sel.options].some(o => o.value === current)) {
+    sel.value = current;
+  }
+
+  renderAttributes();
+}
+
+function renderAttributes() {
+  const idx = Number($('facilitySelect').value);
+  const d = rawData[idx] || filtered()[0];
+
+  if (!d) {
+    $('attributeList').innerHTML = '<div class="empty">No facility selected.</div>';
+    return;
+  }
+
+  const important = Object.keys(d)
+    .filter(k => !['metro_template_blocks','facility_template_blocks'].includes(k))
+    .sort();
+
+  $('attributeList').innerHTML = important.map(k => {
+    let v = d[k];
+
+    if (Array.isArray(v)) v = v.join(', ');
+    if (typeof v === 'object' && v !== null) v = JSON.stringify(v);
+
+    return `
+      <div class="attr">
+        <small>${escapeHtml(k)}</small>
+        <div>${escapeHtml(stripHtml(v)) || '<span class="muted">null</span>'}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function loadFiles(files) {
+  const combined = [];
+  const errors = [];
+
+  for (const file of files) {
+    try {
+      const text = await file.text();
+      let json = JSON.parse(text);
+
+      if (!Array.isArray(json)) json = [json];
+
+      json.forEach(r => {
+        if (r && typeof r === 'object') r.__dataset = file.name;
+      });
+
+      combined.push(...json.filter(r => r && typeof r === 'object'));
+    } catch (err) {
+      errors.push(`${file.name}: ${err.message}`);
+    }
+  }
+
+  rawData = combined;
+  chartFilter = null;
+
+  $('activeChartFilter').textContent = 'None';
+
+  updateCascadingFilters();
+  render(false);
+
+  $('loadStatus').textContent =
+    `Loaded ${files.length} file(s), ${rawData.length.toLocaleString()} row(s).` +
+    (errors.length ? ` Errors: ${errors.join('; ')}` : '');
+}
+
+$('fileLoader').addEventListener('change', e => {
+  const files = Array.from(e.target.files);
+  if (files.length) loadFiles(files);
+});
+
+$('regionFilter').addEventListener('change', () => {
+  chartFilter = null;
+  $('activeChartFilter').textContent = 'None';
+  updateCascadingFilters();
+  render(false);
+});
+
+$('countryFilter').addEventListener('change', () => {
+  chartFilter = null;
+  $('activeChartFilter').textContent = 'None';
+  updateCascadingFilters();
+  render(false);
+});
+
+$('metroFilter').addEventListener('change', () => {
+  chartFilter = null;
+  $('activeChartFilter').textContent = 'None';
+  updateCascadingFilters();
+  render(false);
+});
+
+$('searchBox').addEventListener('input', () => render(false));
+
+$('resetBtn').addEventListener('click', () => {
+  $('regionFilter').value = '';
+  $('countryFilter').value = '';
+  $('metroFilter').value = '';
+  $('searchBox').value = '';
+  chartFilter = null;
+  $('activeChartFilter').textContent = 'None';
+
+  updateCascadingFilters();
+  render(false);
+});
+
+$('clearDataBtn').addEventListener('click', () => {
+  rawData = [];
+  chartFilter = null;
+  $('fileLoader').value = '';
+  $('loadStatus').textContent = 'No JSON loaded yet.';
+
+  updateCascadingFilters();
+  render(false);
+});
+
+$('facilitySelect').addEventListener('change', renderAttributes);
+
+updateCascadingFilters();
+render(false);
+</script>
+
+</body>
+</html>
